@@ -56,8 +56,9 @@ Khác `main`:
 
 ## Cách build
 
-Actions → **Build WF810DF NSS - zcop master (thử nghiệm)** → *Run workflow* → chọn nhánh **`nss`**.
-- `zcop_ref`: để mặc định `61c3505…` (commit của bản beta-r6). Chỉ đổi khi muốn lên bản zcop mới.
+GitHub chỉ hiện nút *Run workflow* cho workflow có trên `main`, mà nhánh này không đụng `main`, nên có 2 cách chạy:
+- **Sửa file `nss/BUILD_TRIGGER`** trên nhánh `nss` (đổi một chữ rồi Commit) → tự build với `zcop_ref` mặc định `61c3505…` (bản beta-r6).
+- Hoặc `gh workflow run build-wf810df-nss.yml --ref nss -f zcop_ref=<commit 40 ký tự>` để chọn commit zcop khác.
 - Bước 7 dừng sớm (khoảng 10 phút) nếu thiếu gói hoặc chọn sai hồ sơ bộ nhớ; bước 10 kiểm tra DTB, bản vá, QinQ, `nss_offload`, board-2.bin.
 - Kết quả là **pre-release** `wf810df-nss-<commit>-b<số>`.
 

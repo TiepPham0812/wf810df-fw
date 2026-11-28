@@ -16,6 +16,13 @@ on:
         description: "Goi cai them vao firmware, cach nhau dau cach (de trong neu khong can)"
         default: ""
         required: false
+  # GitHub chi hien nut "Run workflow" cho workflow co tren nhanh mac dinh (main).
+  # Khong dua file nay vao main -> kich hoat bang cach sua nss/BUILD_TRIGGER
+  # (moi lan push file do len nhanh nss = 1 lan build), hoac
+  # "gh workflow run build-wf810df-nss.yml --ref nss" sau lan chay dau.
+  push:
+    branches: [nss]
+    paths: [nss/BUILD_TRIGGER]
 
 permissions:
   contents: write
@@ -26,6 +33,9 @@ jobs:
     timeout-minutes: 350
     env:
       DEV: wf810df_nss
+      # Khi chay do push (khong co inputs) dung commit mac dinh
+      ZC_REF: ${{ inputs.zcop_ref || '61c3505670f6e0c48ca8fd1a00026744617f6aa6' }}
+      EXTRA: ${{ inputs.extra_packages || '' }}
     steps:
       - name: 1. Lay ma nguon repo
         uses: actions/checkout@v6
@@ -50,7 +60,7 @@ jobs:
 
       - name: 4. Tai cay zcop/immortalwrt dung commit
         run: |
-          REF="${{ inputs.zcop_ref }}"
+          REF="$ZC_REF"
           echo "$REF" | grep -qE '^[0-9a-f]{40}$' || { echo "LOI: zcop_ref phai la ma commit day du 40 ky tu (de build tai lap)"; exit 1; }
           git init -q zc && cd zc
           git remote add origin https://github.com/zcop/immortalwrt.git
@@ -82,7 +92,7 @@ jobs:
         working-directory: zc
         run: |
           cp ../nss/config/wf810df-nss.seed .config
-          for p in ${{ inputs.extra_packages }}; do echo "CONFIG_PACKAGE_$p=y" >> .config; done
+          for p in $EXTRA; do echo "CONFIG_PACKAGE_$p=y" >> .config; done
           make defconfig
           need() { grep -q "^CONFIG_$1=y" .config || { echo "LOI: CONFIG_$1 chua bat"; exit 1; }; }
           need TARGET_qualcommax_ipq50xx_DEVICE_wf810df_nss
@@ -100,7 +110,7 @@ jobs:
                    kmod-wireguard wireguard-tools luci-proto-wireguard luci-app-filemanager iperf3; do
             need PACKAGE_$p
           done
-          for p in ${{ inputs.extra_packages }}; do need PACKAGE_$p; done
+          for p in $EXTRA; do need PACKAGE_$p; done
           ./scripts/diffconfig.sh > ../diffconfig-nss.txt
           cat ../diffconfig-nss.txt
 
@@ -108,9 +118,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: zc/.ccache
-          key: ccache-wf810df-nss-${{ inputs.zcop_ref }}-${{ github.run_id }}
+          key: ccache-wf810df-nss-${{ env.ZC_REF }}-${{ github.run_id }}
           restore-keys: |
-            ccache-wf810df-nss-${{ inputs.zcop_ref }}-
+            ccache-wf810df-nss-${{ env.ZC_REF }}-
             ccache-wf810df-nss-
 
       - name: 8. Tai ma nguon cac goi
@@ -131,7 +141,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: zc/.ccache
-          key: ccache-wf810df-nss-${{ inputs.zcop_ref }}-${{ github.run_id }}
+          key: ccache-wf810df-nss-${{ env.ZC_REF }}-${{ github.run_id }}
 
       - name: 10. Kiem tra firmware (KHONG duoc noi long)
         working-directory: zc
@@ -203,7 +213,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           body: |
             **THU NGHIEM - CHI CHAY INITRAMFS TREN MAY VOC (192.168.2.1).**
-            Nen: zcop/immortalwrt `${{ inputs.zcop_ref }}` (kernel 6.18, NSS qosmio, firmware 12.2).
+            Nen: zcop/immortalwrt `${{ env.ZC_REF }}` (kernel 6.18, NSS qosmio, firmware 12.2).
             - `*-initramfs-uImage.itb`: chay trong RAM, khong ghi NAND -> SAN PHAM CAN THU.
             - `*-squashfs-sysupgrade.bin`, `*-squashfs-factory.ubi`: **CHUA KIEM CHUNG**. Khong nap len router dang dung.
             - Ho so bo nho: NSS MEDIUM + ath11k 512M (WF810DF co 512 MiB).
