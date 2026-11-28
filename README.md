@@ -2,6 +2,8 @@
 
 Biên dịch **ImmortalWrt chính hãng** cho **WF810DF bản CV2 (vỏ vuông)** — Qualcomm IPQ5018 — trên GitHub Actions, không cần máy Linux.
 
+> 🧪 **Nhánh `nss`**: bản thử nghiệm có NSS (bộ xử lý gói tin phần cứng), build từ zcop/immortalwrt master — xem [`nss/README.md`](nss/README.md). Chỉ thử initramfs trên máy vọc; sysupgrade chưa kiểm chứng.
+
 > ⚠️ **Chỉ dành cho CV2 (vỏ vuông).** CV1 (vỏ tròn) dùng phần cứng mạng khác, không nạp bản này.
 
 ## Nguồn

@@ -1,0 +1,499 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/*
+ * WF810DF (ban CV2, vo vuong) cho cay zcop/immortalwrt master (kernel 6.18).
+ *
+ * Phan cung giong ban main (ImmortalWrt 25.12, kernel 6.12), chi doi sang
+ * nhan cua kernel 6.18: &dp1/&dp2 (nss-dp cu) -> &gmac0/&gmac1 (stmmac),
+ * khong con nut &switch cua qca-ssdk, driver switch "enhanced" cua zcop.
+ *
+ *   GMAC0 -> GE PHY noi bo (mdio0, phy 7) -> cong WAN RJ45   (khong qua switch)
+ *   GMAC1 -> UNIPHY0 -> SERDES port 8 YT9215S (2500base-x)   -> lan1..lan3
+ *
+ * Khac CR881x (mau cua zcop): CR881x dua GE PHY vao port 4 cua switch nen co
+ * 2 conduit va dac-preset; WF810DF chi co 1 conduit (port 8), WAN ra thang.
+ */
+
+/dts-v1/;
+
+#include "ipq5018.dtsi"
+#include "ipq5018-ess.dtsi"
+#include "ipq5018-qcn6122.dtsi"
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/leds/common.h>
+
+/ {
+	model = "WF810DF";
+	compatible = "fpt,wf810df", "fpt,ax3000cv2", "actiontec,wf810df",
+		     "qcom,ipq5018";
+
+	aliases {
+		serial0 = &blsp1_uart1;
+		label-mac-device = &gmac0;
+
+		ethernet0 = &gmac0;
+		ethernet1 = &gmac1;
+
+		led-boot = &led_red;
+		led-failsafe = &led_red;
+		led-running = &led_white;
+		led-upgrade = &led_red;
+	};
+
+	chosen {
+		bootargs-append = " root=/dev/ubiblock0_1 coherent_pool=2M";
+		stdout-path = "serial0:115200n8";
+	};
+
+	keys {
+		compatible = "gpio-keys";
+		pinctrl-0 = <&button_pins>;
+		pinctrl-names = "default";
+
+		reset {
+			label = "reset";
+			gpios = <&tlmm 27 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_RESTART>;
+			linux,input-type = <EV_KEY>;
+			debounce-interval = <60>;
+		};
+
+		wps {
+			label = "wps";
+			gpios = <&tlmm 26 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_WPS_BUTTON>;
+			linux,input-type = <EV_KEY>;
+			debounce-interval = <60>;
+		};
+	};
+
+	leds {
+		compatible = "gpio-leds";
+		pinctrl-0 = <&leds_pins>;
+		pinctrl-names = "default";
+
+		led_red: led-red {
+			color = <LED_COLOR_ID_RED>;
+			function = LED_FUNCTION_POWER;
+			gpios = <&tlmm 0 GPIO_ACTIVE_HIGH>;
+		};
+
+		led_white: led-white {
+			color = <LED_COLOR_ID_WHITE>;
+			function = LED_FUNCTION_STATUS;
+			gpios = <&tlmm 1 GPIO_ACTIVE_HIGH>;
+		};
+	};
+};
+
+/*
+ * Khong ghi de &{/memory@40000000}: U-Boot cua WF810DF tu dat 512 MiB
+ * (LuCI bao 430 MiB kha dung tren ban main). CR881x phai ep 256 MiB.
+ */
+
+&sleep_clk {
+	clock-frequency = <32000>;
+};
+
+&xo_board_clk {
+	clock-div = <4>;
+	clock-mult = <1>;
+};
+
+&tlmm {
+	mdio1_pins: mdio-state {
+		mdc-pins {
+			pins = "gpio36";
+			function = "mdc";
+			drive-strength = <8>;
+			bias-pull-up;
+		};
+
+		mdio-pins {
+			pins = "gpio37";
+			function = "mdio";
+			drive-strength = <8>;
+			bias-pull-up;
+		};
+	};
+
+	leds_pins: leds-state {
+		pins = "gpio0", "gpio1";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-pull-down;
+	};
+
+	button_pins: buttons-state {
+		pins = "gpio27", "gpio26";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-pull-up;
+	};
+
+	qpic_pins: qpic-state {
+		clock-pins {
+			pins = "gpio9";
+			function = "qspi_clk";
+			drive-strength = <8>;
+			bias-disable;
+		};
+
+		cs-pins {
+			pins = "gpio8";
+			function = "qspi_cs";
+			drive-strength = <8>;
+			bias-disable;
+		};
+
+		data-pins {
+			pins = "gpio4", "gpio5", "gpio6", "gpio7";
+			function = "qspi_data";
+			drive-strength = <8>;
+			bias-disable;
+		};
+	};
+
+	serial_0_pins: uart0-state {
+		pins = "gpio20", "gpio21";
+		function = "blsp0_uart0";
+		drive-strength = <8>;
+		bias-disable;
+	};
+};
+
+&blsp1_uart1 {
+	pinctrl-0 = <&serial_0_pins>;
+	pinctrl-names = "default";
+	status = "okay";
+};
+
+&crypto {
+	status = "okay";
+};
+
+&cryptobam {
+	status = "okay";
+};
+
+&prng {
+	status = "okay";
+};
+
+&qfprom {
+	status = "okay";
+};
+
+&tsens {
+	status = "okay";
+};
+
+&qpic_bam {
+	status = "okay";
+};
+
+/* Layout NAND giu nguyen nhu ban main (rootfs 0xd00000, dai 0xf300000). */
+&qpic_nand {
+	pinctrl-0 = <&qpic_pins>;
+	pinctrl-names = "default";
+	status = "okay";
+
+	flash@0 {
+		compatible = "spi-nand";
+		reg = <0>;
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		nand-ecc-engine = <&qpic_nand>;
+		nand-ecc-strength = <8>;
+		nand-ecc-step-size = <512>;
+		nand-bus-width = <8>;
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				label = "0:SBL1";
+				reg = <0x00000000 0x00080000>;
+				read-only;
+			};
+
+			partition@80000 {
+				label = "0:MIBIB";
+				reg = <0x00080000 0x00080000>;
+				read-only;
+			};
+
+			partition@100000 {
+				label = "0:BOOTCONFIG";
+				reg = <0x00100000 0x00040000>;
+				read-only;
+			};
+
+			partition@140000 {
+				label = "0:BOOTCONFIG1";
+				reg = <0x00140000 0x00040000>;
+				read-only;
+			};
+
+			partition@180000 {
+				label = "0:QSEE";
+				reg = <0x00180000 0x00100000>;
+				read-only;
+			};
+
+			partition@280000 {
+				label = "0:QSEE_1";
+				reg = <0x00280000 0x00100000>;
+				read-only;
+			};
+
+			partition@380000 {
+				label = "0:DEVCFG";
+				reg = <0x00380000 0x00040000>;
+				read-only;
+			};
+
+			partition@3c0000 {
+				label = "0:DEVCFG_1";
+				reg = <0x003c0000 0x00040000>;
+				read-only;
+			};
+
+			partition@400000 {
+				label = "0:CDT";
+				reg = <0x00400000 0x00040000>;
+				read-only;
+			};
+
+			partition@440000 {
+				label = "0:CDT_1";
+				reg = <0x00440000 0x00040000>;
+				read-only;
+			};
+
+			partition@480000 {
+				label = "0:APPSBLENV";
+				reg = <0x00480000 0x00080000>;
+
+				nvmem-layout {
+					compatible = "u-boot,env";
+
+					macaddr_appsblenv_ethaddr: ethaddr {
+						compatible = "mac-base";
+						#nvmem-cell-cells = <1>;
+					};
+				};
+			};
+
+			partition@500000 {
+				label = "0:APPSBL";
+				reg = <0x00500000 0x00140000>;
+				read-only;
+			};
+
+			partition@640000 {
+				label = "0:APPSBL_1";
+				reg = <0x00640000 0x00140000>;
+				read-only;
+			};
+
+			partition@780000 {
+				label = "0:ART";
+				reg = <0x00780000 0x00100000>;
+				read-only;
+			};
+
+			partition@880000 {
+				label = "0:TRAINING";
+				reg = <0x00880000 0x00080000>;
+				read-only;
+			};
+
+			partition@900000 {
+				label = "APPSBLENV_1";
+				reg = <0x00900000 0x00080000>;
+				read-only;
+			};
+
+			partition@980000 {
+				label = "ART_1";
+				reg = <0x00980000 0x00100000>;
+				read-only;
+			};
+
+			partition@a80000 {
+				label = "TRAINING_1";
+				reg = <0x00a80000 0x00080000>;
+				read-only;
+			};
+
+			partition@b00000 {
+				label = "cert";
+				reg = <0x00b00000 0x00100000>;
+				read-only;
+			};
+
+			partition@c00000 {
+				label = "cert_1";
+				reg = <0x00c00000 0x00100000>;
+				read-only;
+			};
+
+			partition@d00000 {
+				label = "rootfs";
+				reg = <0x00d00000 0x0f300000>;
+			};
+		};
+	};
+};
+
+/* UNIPHY0 cho duong CPU 2.5G. 50 MHz nhu CR881x (cung YT9215S) - CHUA KIEM
+ * CHUNG tren WF810DF; neu port 8 khong len link thi day la cho xem dau tien. */
+&uniphy0 {
+	status = "okay";
+
+	assigned-clocks = <&uniphy0 UNIPHY_CLK_REF>;
+	assigned-clock-rates = <UNIPHY_REFCLK_50MHZ>;
+};
+
+/* GMAC0 -> GE PHY (phy-handle mac dinh trong ipq5018-ess.dtsi) -> WAN RJ45 */
+&gmac0 {
+	status = "okay";
+	label = "wan";
+
+	nvmem-cells = <&macaddr_appsblenv_ethaddr 0>;
+	nvmem-cell-names = "mac-address";
+};
+
+/* GMAC1 -> port 8 YT9215S: conduit duy nhat cua lan1..lan3 */
+&gmac1 {
+	status = "okay";
+	label = "eth1";
+	phy-mode = "2500base-x";
+
+	nvmem-cells = <&macaddr_appsblenv_ethaddr 1>;
+	nvmem-cell-names = "mac-address";
+
+	fixed-link {
+		speed = <2500>;
+		full-duplex;
+	};
+};
+
+&mdio0 {
+	status = "okay";
+};
+
+/*
+ * Khong dat qcom,dac-preset-short-cable cho &ge_phy: tuy chon nay giam bien do
+ * DAC cho PHY noi day ngan voi chip switch tren mach (CR881x), con o may nay
+ * GE PHY ra thang cong WAN RJ45 -> WAN chi len 100 Mbps tren day that.
+ */
+
+/*
+ * Khong khai bao reset-gpios cho mdio1 va dat motorcomm,skip-hw-reset (ban va
+ * hack-6.18/990): reset cung xoa thanh ghi U-Boot da cau hinh -> LAN mat link
+ * (da thay tren may that voi ban main).
+ */
+&mdio1 {
+	pinctrl-0 = <&mdio1_pins>;
+	pinctrl-names = "default";
+	status = "okay";
+
+	ethernet-switch@1d {
+		compatible = "motorcomm,yt9215-enhanced";
+		reg = <0x1d>;
+		motorcomm,skip-hw-reset;
+
+		motorcomm,rma-slow-action = <2>;
+		motorcomm,ctrlpkt-lldp-act = <0x400>;
+		motorcomm,ctrlpkt-lldp-eee-act = <0x400>;
+		motorcomm,temp-sensor-supported;
+
+		mdio {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			sw_phy0: phy@0 {
+				reg = <0>;
+			};
+
+			sw_phy1: phy@1 {
+				reg = <1>;
+			};
+
+			sw_phy2: phy@2 {
+				reg = <2>;
+			};
+		};
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@0 {
+				reg = <0>;
+				label = "lan1";
+				phy-mode = "internal";
+				phy-handle = <&sw_phy0>;
+			};
+
+			port@1 {
+				reg = <1>;
+				label = "lan2";
+				phy-mode = "internal";
+				phy-handle = <&sw_phy1>;
+			};
+
+			port@2 {
+				reg = <2>;
+				label = "lan3";
+				phy-mode = "internal";
+				phy-handle = <&sw_phy2>;
+			};
+
+			port@8 {
+				reg = <8>;
+				phy-mode = "2500base-x";
+				motorcomm,serdes-mode = "2500base-x";
+				motorcomm,conduit-role = "primary-conduit";
+				ethernet = <&gmac1>;
+
+				fixed-link {
+					speed = <2500>;
+					full-duplex;
+				};
+			};
+		};
+	};
+};
+
+&q6v5_wcss {
+	boot-args = <0x2 4 2 18 0 0>;
+};
+
+/* board_id lay tu DT nho ban va ath11k 210/211 co san trong cay zcop. */
+&wifi {
+	status = "okay";
+
+	qcom,rproc = <&q6_wcss_pd1>;
+	qcom,userpd-subsys-name = "q6v5_wcss_userpd1";
+	qcom,board_id = <0x23>;
+	qcom,ath11k-fw-memory-mode = <1>;
+	qcom,bdf-addr = <0x4c400000>;
+};
+
+&wifi1 {
+	status = "okay";
+
+	qcom,rproc = <&q6_wcss_pd2>;
+	qcom,userpd-subsys-name = "q6v5_wcss_userpd2";
+	qcom,board_id = <0x60>;
+	qcom,ath11k-fw-memory-mode = <1>;
+	qcom,bdf-addr = <0x4d100000>;
+	qcom,m3-dump-addr = <0x4df00000>;
+};

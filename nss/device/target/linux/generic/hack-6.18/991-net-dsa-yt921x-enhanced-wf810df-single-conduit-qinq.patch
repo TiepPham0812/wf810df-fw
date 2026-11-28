@@ -1,0 +1,97 @@
+From: WF810DF <noreply@github.com>
+Subject: [PATCH] net: dsa: yt921x enhanced: allow QinQ on WF810DF single conduit
+
+The experimental QinQ CPU transport (needed for NSS exact port identity)
+only accepts the CR881x mapping: CPU ports 4+8, WAN behind port 4.
+WF810DF has one conduit (GMAC1 <-> port 8) with lan1..lan3 on ports 0..2;
+its WAN is GMAC0 + GE PHY outside the switch. Accept that mapping too:
+three ACL rules, all steered from port 8. CR881x behaviour is unchanged.
+UNTESTED on hardware.
+
+--- a/drivers/net/dsa/yt921x_enhanced.c
++++ b/drivers/net/dsa/yt921x_enhanced.c
+@@ -157,12 +157,13 @@
+ 		return res;
+ 
+ 	if (priv->tag_8021q &&
++	    !yt921x_qinq_wf810df_mapping(priv) &&
+ 	    (!of_machine_is_compatible("xiaomi,cr881x") ||
+ 	     priv->cpu_ports_mask != (BIT(4) | BIT(8)) ||
+ 	     priv->primary_cpu_port != 8 || priv->secondary_cpu_port != 4 ||
+ 	     !priv->dt_secondary_conduit_user_mask_valid ||
+ 	     priv->dt_secondary_conduit_user_mask != BIT(3))) {
+-		dev_err(dev, "Experimental 802.1Q/QinQ requires the CR881x dual-conduit mapping\n");
++		dev_err(dev, "Experimental 802.1Q/QinQ requires the CR881x dual-conduit or WF810DF single-conduit mapping\n");
+ 		return -EOPNOTSUPP;
+ 	}
+ 
+--- a/drivers/net/dsa/yt921x_qinq_acl.c
++++ b/drivers/net/dsa/yt921x_qinq_acl.c
+@@ -21,6 +21,18 @@
+ 
+ static const u32 yt921x_qinq_zero_action[3];
+ 
++/* WF810DF: one conduit (GMAC1 <-> port 8), user ports lan1..lan3 = 0..2,
++ * WAN is a separate GMAC0 + GE PHY outside the switch.
++ */
++bool yt921x_qinq_wf810df_mapping(const struct yt921x_priv *priv)
++{
++	return (of_machine_is_compatible("fpt,wf810df") ||
++		of_machine_is_compatible("fpt,ax3000cv2")) &&
++	       priv->cpu_ports_mask == BIT(8) &&
++	       priv->primary_cpu_port == 8 && priv->secondary_cpu_port < 0 &&
++	       !priv->dt_secondary_conduit_user_mask_valid;
++}
++
+ int yt921x_qinq_expected_cpu(const struct yt921x_priv *priv, int user_port)
+ {
+ 	if (priv->dt_secondary_conduit_user_mask_valid &&
+@@ -132,15 +144,18 @@
+ 	struct dsa_port *dp;
+ 	unsigned int nr = 0;
+ 	unsigned int cpu_ports = 0, user_ports = 0;
++	bool single;
+ 	u32 entry;
+ 	u8 mask;
+ 	int res;
+ 
+ 	if (!priv->qinq)
+ 		return 0;
+-	if (priv->primary_cpu_port != 8 || priv->secondary_cpu_port != 4 ||
+-	    !priv->dt_secondary_conduit_user_mask_valid ||
+-	    priv->dt_secondary_conduit_user_mask != BIT(3))
++	single = yt921x_qinq_wf810df_mapping(priv);
++	if (!single &&
++	    (priv->primary_cpu_port != 8 || priv->secondary_cpu_port != 4 ||
++	     !priv->dt_secondary_conduit_user_mask_valid ||
++	     priv->dt_secondary_conduit_user_mask != BIT(3)))
+ 		return -EINVAL;
+ 
+ 	dsa_switch_for_each_user_port(dp, ds) {
+@@ -174,9 +189,14 @@
+ 		user_ports |= BIT(dp->index);
+ 	}
+ 
+-	if (nr != QINQ_ACL_MAX_RULES || user_ports != GENMASK(3, 0) ||
+-	    cpu_ports != QINQ_CPU_PERMIT_BITS)
++	if (single) {
++		if (nr != 3 || user_ports != GENMASK(2, 0) ||
++		    cpu_ports != BIT(8))
++			return -EINVAL;
++	} else if (nr != QINQ_ACL_MAX_RULES || user_ports != GENMASK(3, 0) ||
++		   cpu_ports != QINQ_CPU_PERMIT_BITS) {
+ 		return -EINVAL;
++	}
+ 
+ 	res = yt921x_reg_read(priv, YT921X_ACLn_ENTRY(QINQ_ACL_BLK), &entry);
+ 	if (res)
+--- a/drivers/net/dsa/yt921x_internal.h
++++ b/drivers/net/dsa/yt921x_internal.h
+@@ -356,6 +356,7 @@
+ int yt921x_tag_8021q_vlan_del(struct dsa_switch *ds, int port, u16 vid);
+ /* Experimental QinQ port-ID transport. Register helpers require reg_lock. */
+ int yt921x_qinq_expected_cpu(const struct yt921x_priv *priv, int user_port);
++bool yt921x_qinq_wf810df_mapping(const struct yt921x_priv *priv);
+ int yt921x_qinq_setup(struct yt921x_priv *priv);
+ int yt921x_qinq_acl_setup(struct yt921x_priv *priv);
+ int yt921x_qinq_acl_teardown(struct yt921x_priv *priv);

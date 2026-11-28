@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/*
+ * WF810DF + NSS (qosmio native dataplane, firmware 12.2) - THU NGHIEM.
+ * Theo mau ipq5018-cr881x-nss.dts cua zcop/immortalwrt master (61c3505).
+ *
+ * Khac CR881x:
+ *  - Khong doi coherent_pool: CR881x ha xuong 512K vi chi co 256 MiB;
+ *    WF810DF co 512 MiB nen giu 2M nhu ban thuong.
+ *  - gmac0 giu ten "wan" (WAN ra thang tu GE PHY, khong qua switch);
+ *    gmac1 = "eth1", conduit duy nhat cua lan1..lan3.
+ */
+
+#include "ipq5018-wf810df.dts"
+
+/ {
+	/* qca-ssdk chi cung cap symbol cho nss-dp, khong dung toi phan cung
+	 * (switch/UNIPHY/PHY do driver upstream quan ly). Can ban va qca-ssdk
+	 * 0016 cua zcop chap nhan board fpt,wf810df (add-device-nss.py sua). */
+	qcom,ssdk-no-hardware;
+};
+
+&{/reserved-memory} {
+	/* Vung nap firmware NSS (UBI32): 16 MiB tai 0x40000000, nhu CR881x va
+	 * QSDK IPQ5018. Kernel nap tai 0x41000000 nen khong chong lan. */
+	wf810df_nss_region: memory@40000000 {
+		reg = <0x0 0x40000000 0x0 0x1000000>;
+		no-map;
+	};
+};
+
+&soc {
+	nss-dp-common {
+		compatible = "qcom,nss-dp-common";
+		qcom,tcsr-base = <0x01937000>;
+	};
+
+	nss-common {
+		compatible = "qcom,nss-common";
+		reg = <0x01868010 0x4>;
+		reg-names = "nss-misc-reset";
+		memory-region = <&wf810df_nss_region>;
+	};
+
+	nss@7a00000 {
+		compatible = "qcom,nss";
+		reg = <0x07a00000 0x100>,
+		      <0x0b111000 0x1000>;
+		reg-names = "nphys",
+			    "qgic-phys";
+		interrupts = <GIC_SPI 402 IRQ_TYPE_EDGE_RISING>,
+			     <GIC_SPI 401 IRQ_TYPE_EDGE_RISING>,
+			     <GIC_SPI 400 IRQ_TYPE_EDGE_RISING>,
+			     <GIC_SPI 399 IRQ_TYPE_EDGE_RISING>,
+			     <GIC_SPI 398 IRQ_TYPE_EDGE_RISING>,
+			     <GIC_SPI 397 IRQ_TYPE_EDGE_RISING>,
+			     <GIC_SPI 396 IRQ_TYPE_EDGE_RISING>,
+			     <GIC_SPI 395 IRQ_TYPE_EDGE_RISING>;
+		clocks = <&gcc GCC_UBI0_CFG_CLK>,
+			 <&gcc GCC_UBI0_DBG_CLK>,
+			 <&gcc GCC_UBI0_CORE_CLK>,
+			 <&gcc GCC_UBI0_UTCM_CLK>,
+			 <&gcc GCC_UBI0_AXI_CLK>,
+			 <&gcc GCC_SNOC_UBI0_AXI_CLK>,
+			 <&gcc GCC_UBI0_NC_AXI_CLK>;
+		clock-names = "nss-cfg-clk",
+			      "nss-dbg-clk",
+			      "nss-core-clk",
+			      "nss-utcm-clk",
+			      "nss-axi-clk",
+			      "nss-snoc-axi-clk",
+			      "nss-nc-axi-clk";
+		qcom,id = <0>;
+		qcom,num-queue = <4>;
+		qcom,num-irq = <8>;
+		qcom,num-pri = <4>;
+		qcom,load-addr = <0x40000000>;
+		qcom,low-frequency = <850000000>;
+		qcom,mid-frequency = <1000000000>;
+		qcom,max-frequency = <1000000000>;
+		qcom,ipv4-enabled;
+		qcom,ipv6-enabled;
+		qcom,pppoe-enabled;
+		qcom,wlan-dataplane-offload-enabled;
+		qcom,vlan-enabled;
+	};
+};
+
+/* WAN: nss-dp + phylink, van qua GE PHY (phy-handle/phy-mode tu dtsi). */
+&gmac0 {
+	compatible = "qcom,nss-dp";
+	label = "wan";
+	qcom,id = <1>;
+	qcom,mactype = <2>;
+	qcom,upstream-phylink;
+};
+
+/* LAN: nss-dp + phylink + UNIPHY PCS 2500base-x toi port 8 YT9215S. */
+&gmac1 {
+	compatible = "qcom,nss-dp";
+	label = "eth1";
+	qcom,id = <2>;
+	qcom,mactype = <2>;
+	qcom,upstream-phylink;
+
+	fixed-link {
+		pause;
+		asym-pause;
+	};
+};
+
+&mdio1 {
+	ethernet-switch@1d {
+		ports {
+			port@8 {
+				fixed-link {
+					pause;
+					asym-pause;
+				};
+			};
+		};
+	};
+};

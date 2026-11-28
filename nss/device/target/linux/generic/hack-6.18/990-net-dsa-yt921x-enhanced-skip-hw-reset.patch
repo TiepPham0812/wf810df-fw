@@ -1,0 +1,35 @@
+From: WF810DF <noreply@github.com>
+Subject: [PATCH] net: dsa: yt921x enhanced: add DT option to skip hw reset
+
+Port of hack-6.12/941 to the zcop enhanced YT921x driver. WF810DF relies on
+switch/SerDes state programmed by the vendor U-Boot; the RST_HW write wipes
+it and the LAN ports lose link (seen on hardware with the main branch).
+With motorcomm,skip-hw-reset the driver keeps chip detection and the
+CPU tag TPID check but does not issue the register hard reset.
+
+--- a/drivers/net/dsa/yt921x_chip.c
++++ b/drivers/net/dsa/yt921x_chip.c
+@@ -497,6 +497,15 @@
+ 	if (res)
+ 		return res;
+ 
++	/* Some boards (WF810DF) rely on switch/SerDes state programmed by the
++	 * vendor U-Boot; a register hard reset wipes it and the LAN ports lose
++	 * link. Let the board opt out of the reset from DT.
++	 */
++	if (of_property_read_bool(dev->of_node, "motorcomm,skip-hw-reset")) {
++		dev_info(dev, "Skipping switch hard reset (motorcomm,skip-hw-reset)\n");
++		goto check_tag;
++	}
++
+ 	/* Reset */
+ 	res = yt921x_reg_write(priv, YT921X_RST, YT921X_RST_HW);
+ 	if (res)
+@@ -510,6 +519,7 @@
+ 	if (res)
+ 		return res;
+ 
++check_tag:
+ 	/* Check for tag EtherType; do it after reset in case you messed it up
+ 	 * before.
+ 	 */

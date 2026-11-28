@@ -4,7 +4,7 @@
 - Firmware **ImmortalWrt biên dịch từ mã nguồn chính hãng** cho **WF810DF bản CV2 (vỏ vuông)** — Qualcomm IPQ5018 + QCN6102, switch Motorcomm YT9215S.
 - Không dùng cho CV1 (vỏ tròn, khác PHY).
 - Nền thiết bị lấy từ **`zcop/immortalwrt` nhánh `wf810df-25.12`** (LAN và Wi-Fi đã bring-up, xác nhận trên thread VOZ). Không fork nguyên cây nguồn.
-- NSS chưa có (chỉ có ở hướng kernel QSDK 5.4, không ghép được).
+- NSS: **đã có hướng làm** (cập nhật 28/11/2026, ghi chú cũ "chỉ có ở QSDK 5.4" đã lỗi thời). zcop/immortalwrt master (`61c3505`, release `v26-ipq50xx-20261127-nss-beta-r6`) chạy NSS trên kernel 6.18.60, firmware 12.2, kiểm chứng trên Xiaomi CR881x (IPQ5018 + YT9215S) và Redmi AX3000. Làm ở **nhánh `nss`** (xem mục *Nhánh nss* bên dưới); `main` vẫn không có NSS.
 
 ## Cấu trúc
 - `device/` — chép thẳng vào cây nguồn:
@@ -39,6 +39,21 @@
   - Hệ quả: `CONFIG_DEVEL=y` và `CONFIG_ALL_KMODS=y` bắt buộc giữ (bản chính hãng bật cả hai; thiếu DEVEL thì mất `CONFIG_USB_TEST=m` → lệch). Không thêm `CONFIG_KERNEL_*` vào seed, không thêm kmod không có trong ImmortalWrt (ngoài YT921x) — muốn đổi cấu hình kernel thì phải bỏ đồng bộ, khi đó kmod chính hãng không cài được nữa.
   - Chỉ dùng tag phát hành (`vX.Y.Z`) làm `iw_ref`: nhánh không có kho kmod chính hãng tương ứng.
 - Không thêm biến thể `ath11k-smallbuffers`: PR OpenWrt #21495 chưa merge, còn lỗi Kconfig, và máy có 512 MB RAM nên không cần.
+
+## Nhánh `nss` (thử nghiệm, 28/11/2026) — KHÔNG merge vào `main`
+- Build từ **cây zcop/immortalwrt master ghim commit** (`zcop_ref`, mặc định `61c3505670f6e0c48ca8fd1a00026744617f6aa6`), không phải tag ImmortalWrt. Workflow riêng `.github/workflows/build-wf810df-nss.yml`, chỉ chạy trên nhánh `nss`, ra **pre-release** `wf810df-nss-*`. Không dùng Pages, không đụng kho kmod của `main`.
+- Toàn bộ phần riêng nằm trong `nss/`: `device/` (DTS `ipq5018-wf810df.dts` bản kernel 6.18 + `ipq5018-wf810df-nss.dts`, bản vá `hack-6.18/990`, `991`), `scripts/add-device-nss.py`, `scripts/board2-strip-255.py`, `config/wf810df-nss.seed`, `files/` (board-2.bin không có bản ghi 255), `README.md`. `files/` gốc vẫn được chép trước rồi `nss/files/` ghi đè.
+- Thiết bị `wf810df_nss` (và `wf810df` thường, chỉ để DTS NSS `#include`). `SUPPORTED_DEVICES` giữ đủ mã cũ để sysupgrade từ `main` không bị từ chối — **sysupgrade/factory CHƯA KIỂM CHỨNG**, sản phẩm chính là initramfs.
+- Sơ đồ phần cứng (khác CR881x — **không chép nguyên DTS CR881x**): GMAC0 → GE PHY → thẳng cổng WAN; GMAC1 → UNIPHY0 → port 8 YT9215S (2500base-x, conduit duy nhất) → lan1–3. Không `reset-gpios` cho mdio1, không `dac-preset`, không ghi đè `/memory` (U-Boot đặt 512 MiB).
+- **Hồ sơ bộ nhớ theo RAM 512 MiB**: `NSS_MEM_PROFILE_MEDIUM`, `ATH11K_MEM_PROFILE_512M`, không `ATH11K_NSS_MEM_PROFILE_256M`/`SMALLBUFFERS`; vùng NSS 16 MiB @ 0x40000000; `coherent_pool=2M`. Bước 7 chặn nếu lỡ chọn hồ sơ 256 MiB của CR881x.
+- Driver switch là bản "enhanced" của zcop (`motorcomm,yt9215-enhanced`, `yt921x_driver.ko`), không phải backport 830 của `main`.
+  - `990`: tuỳ chọn DT `motorcomm,skip-hw-reset` cho driver enhanced (giữ quy tắc không reset cứng).
+  - `991`: mở QinQ (NSS cần để biết gói từ cổng LAN nào) cho sơ đồ 1 conduit WF810DF; bản gốc chỉ nhận 2 conduit CR881x. **Chưa kiểm chứng.**
+  - `add-device-nss.py` mở menu `DSA_YT921X_EXPERIMENTAL_QINQ` cho `wf810df_nss` và sửa bản vá qca-ssdk `0016` để chế độ `qcom,ssdk-no-hardware` nhận `fpt,wf810df`/`fpt,ax3000cv2`.
+- `board-2.bin` **không có** bản ghi `qmi-board-id=255` (cây zcop có bản vá ath11k 210/211 đọc board_id từ DT); BDF zcop giữ nguyên. Quy tắc 255 ở trên chỉ áp dụng cho `main`.
+- **Không đồng bộ vermagic** được với ImmortalWrt chính hãng → các quy tắc vermagic/kho kmod/`CONFIG_ALL_KMODS` ở trên **không áp dụng** cho nhánh này; mọi gói cần kmod (tailscale/kmod-tun, wireguard, sqm/cake, …) phải nằm trong `nss/config/wf810df-nss.seed`.
+- Bước 10 của workflow NSS (DTB đúng máy + NSS + skip-hw-reset + không dac-preset, bản vá 990/991 có trong kernel, `experimental_qinq=1`, `nss_offload=1`, qca-ssdk nhận WF810DF, board-2.bin 35/96 không có 255, metadata sysupgrade) **không được nới lỏng**.
+- Chỉ đưa gì từ nhánh này sang `main` khi đã chạy initramfs trên máy vọc: NSS lên, 3 LAN lên link, Wi-Fi 5 GHz STA chạy, đo được RAM trống và tốc độ.
 
 ## Quy tắc quan trọng
 - Bước 10 của workflow là kiểm tra an toàn (đủ 3 file ảnh, DTB đúng máy, kernel có YT921x, đủ driver Wi-Fi và `kmod-dsa-yt921x`, không có `default-settings-chn`). **Không được nới lỏng hay xoá để build qua.**

@@ -1,0 +1,95 @@
+# WF810DF + NSS (thu nghiem) - build tu zcop/immortalwrt master (kernel 6.18)
+# Mau: configs/xiaomi_cr881x_nss_qosmio.config cua zcop, doi ho so bo nho cho
+# 512 MiB RAM (CR881x/AX3000 chi co 256 MiB).
+CONFIG_TARGET_qualcommax=y
+CONFIG_TARGET_qualcommax_ipq50xx=y
+CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_wf810df_nss=y
+
+# San pham chinh: chay thu trong RAM (khong ghi NAND)
+CONFIG_TARGET_ROOTFS_INITRAMFS=y
+CONFIG_TARGET_INITRAMFS_COMPRESSION_ZSTD=y
+
+# Bo goi doi kho sang mirror Trung Quoc + mui gio Thuong Hai
+# CONFIG_PACKAGE_default-settings-chn is not set
+CONFIG_PACKAGE_default-settings=y
+
+# ---------------- NSS (qosmio native dataplane, firmware 12.2) ----------------
+CONFIG_PACKAGE_kmod-qca-ssdk=y
+CONFIG_PACKAGE_kmod-qca-nss-dp=y
+CONFIG_PACKAGE_kmod-qca-nss-drv=y
+CONFIG_PACKAGE_kmod-qca-nss-drv-pppoe=y
+CONFIG_PACKAGE_kmod-qca-nss-ecm=y
+CONFIG_PACKAGE_kmod-qca-mcs=y
+CONFIG_PACKAGE_kmod-qca-nss-qinq=y
+CONFIG_PACKAGE_nss-firmware=y
+CONFIG_NSS_FIRMWARE_VERSION_12_2=y
+# CONFIG_NSS_FIRMWARE_VERSION_11_4 is not set
+# CONFIG_NSS_FIRMWARE_VERSION_12_1 is not set
+# CONFIG_NSS_FIRMWARE_VERSION_12_5 is not set
+# 512 MiB RAM -> ho so MEDIUM (mac dinh cua qosmio cho ipq50xx).
+# CR881x/AX3000 dung LOW vi chi co 256 MiB.
+CONFIG_NSS_MEM_PROFILE_MEDIUM=y
+# CONFIG_NSS_MEM_PROFILE_LOW is not set
+# CONFIG_NSS_MEM_PROFILE_HIGH is not set
+CONFIG_NSS_DRV_IPV6_ENABLE=y
+CONFIG_NSS_DRV_VIRT_IF_ENABLE=y
+CONFIG_NSS_DRV_VLAN_ENABLE=y
+CONFIG_NSS_DRV_PPPOE_ENABLE=y
+# CONFIG_NSS_DRV_RMNET_ENABLE is not set
+# CONFIG_NSS_DRV_C2C_ENABLE is not set
+CONFIG_NSS_DRV_WIFIOFFLOAD_ENABLE=y
+CONFIG_NSS_DRV_WIFI_EXT_VDEV_ENABLE=y
+CONFIG_NSS_DRV_SHAPER_ENABLE=y
+CONFIG_NSS_DRV_IGS_ENABLE=y
+CONFIG_PACKAGE_nss-wan-qos=y
+
+# Wi-Fi qua NSS (5 GHz STA da kiem chung tren CR881x).
+CONFIG_ATH11K_NSS_SUPPORT=y
+CONFIG_ATH11K_NSS_MESH_SUPPORT=y
+# 512 MiB RAM -> ho so 512M, khong dung 256M/NSS256/smallbuffers cua CR881x.
+CONFIG_ATH11K_MEM_PROFILE_512M=y
+# CONFIG_ATH11K_MEM_PROFILE_256M is not set
+# CONFIG_ATH11K_SMALLBUFFERS is not set
+CONFIG_PACKAGE_MAC80211_NSS_SUPPORT=y
+CONFIG_PACKAGE_wpad-mesh-mbedtls=y
+# CONFIG_PACKAGE_wpad-openssl is not set
+# CONFIG_PACKAGE_wpad-basic-mbedtls is not set
+
+# YT921x giu DSA; the S-tag ngoai cho NSS biet goi den tu lan1/lan2/lan3
+# (can ban va 991: mo QinQ cho WF810DF 1 conduit).
+CONFIG_DSA_YT921X_EXPERIMENTAL_QINQ=y
+
+# ---------------- Giao dien + cong cu ----------------
+CONFIG_PACKAGE_luci=y
+CONFIG_LUCI_LANG_vi=y
+CONFIG_PACKAGE_luci-i18n-base-vi=y
+CONFIG_PACKAGE_luci-app-ttyd=y
+CONFIG_PACKAGE_htop=y
+CONFIG_PACKAGE_ethtool=y
+CONFIG_PACKAGE_tcpdump-mini=y
+CONFIG_PACKAGE_ip-full=y
+CONFIG_PACKAGE_ip-bridge=y
+# Do toc do (so voi moc 462 Mbps cua ban main)
+CONFIG_PACKAGE_iperf3=y
+
+# ---------------- Goi can kmod: phai nam san trong firmware ----------------
+# Cay zcop KHONG khop vermagic voi ImmortalWrt chinh hang -> khong cai kmod
+# tu kho nao duoc ca ("apk add" kmod se loi). Moi goi can kmod dua vao day.
+# Tailscale
+CONFIG_PACKAGE_kmod-tun=y
+CONFIG_PACKAGE_tailscale=y
+CONFIG_PACKAGE_luci-app-tailscale-community=y
+# SQM (luu y: luong da duoc NSS tang toc khong di qua qdisc Linux)
+CONFIG_PACKAGE_sqm-scripts=y
+CONFIG_PACKAGE_kmod-sched-cake=y
+CONFIG_PACKAGE_luci-app-sqm=y
+# WireGuard
+CONFIG_PACKAGE_kmod-wireguard=y
+CONFIG_PACKAGE_wireguard-tools=y
+CONFIG_PACKAGE_luci-proto-wireguard=y
+# Quan ly file qua LuCI
+CONFIG_PACKAGE_luci-app-filemanager=y
+
+# Bo dem bien dich (workflow luu/khoi phuc .ccache). CCACHE can DEVEL.
+CONFIG_DEVEL=y
+CONFIG_CCACHE=y
