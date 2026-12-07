@@ -174,6 +174,7 @@ jobs:
           # Ban va 990/991 phai nam trong ma nguon kernel da build
           grep -q "motorcomm,skip-hw-reset" $K/linux-*/drivers/net/dsa/yt921x_chip.c && echo "OK  ban va 990 (bo qua reset cung)" || { echo "LOI: thieu ban va 990"; exit 1; }
           grep -q "yt921x_qinq_wf810df_mapping" $K/linux-*/drivers/net/dsa/yt921x_qinq_acl.c && echo "OK  ban va 991 (QinQ 1 conduit)" || { echo "LOI: thieu ban va 991"; exit 1; }
+          grep -q "without hard reset, clearing" $K/linux-*/drivers/net/dsa/yt921x_qinq_acl.c && echo "OK  ban va 992 (don khoi ACL QinQ khi bo qua reset)" || { echo "LOI: thieu ban va 992"; exit 1; }
           R=$(ls -d build_dir/target-*/root-qualcommax* | head -1)
           # QinQ phai bat ngay khi nap driver switch (truoc overlay)
           grep -rq "experimental_qinq=1" $R/etc/modules.d/ && echo "OK  yt921x experimental_qinq=1" || { echo "LOI: thieu experimental_qinq=1"; grep -r yt921x $R/etc/modules.d/; exit 1; }

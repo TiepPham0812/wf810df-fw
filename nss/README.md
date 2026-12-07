@@ -14,7 +14,7 @@ Nhánh này build firmware WF810DF **có NSS** từ cây **zcop/immortalwrt mast
 | NSS trên IPQ5018 + YT9215S | zcop/immortalwrt `61c3505` (release `v26-ipq50xx-20261127-nss-beta-r6`) | Xiaomi CR881x, Redmi AX3000 (máy của zcop) |
 | DTS NSS | theo mẫu `ipq5018-cr881x-nss.dts` | CR881x |
 | Phần cứng WF810DF (phân vùng, caldata, LED, nút, MAC) | DTS nhánh `main` | WF810DF (bản main) |
-| Bản vá 990, 991, sửa qca-ssdk 0016 | viết cho nhánh này | **Chưa** |
+| Bản vá 990, 991, 992, sửa qca-ssdk 0016 | viết cho nhánh này | b1 trên máy thật: SSDK "no hardware" OK, WAN qua nss-dp lên 1G; switch lỗi -16 → thêm 992 |
 
 ## WF810DF khác CR881x ở đâu (lý do không chép nguyên)
 
@@ -29,6 +29,7 @@ Nhánh này build firmware WF810DF **có NSS** từ cây **zcop/immortalwrt mast
 Hệ quả phải sửa:
 - **QinQ của driver YT921x chỉ nhận đúng sơ đồ 2 conduit của CR881x** → bản vá `991` mở thêm sơ đồ 1 conduit của WF810DF (3 luật ACL, đều từ port 8). Không có QinQ thì NSS không biết gói đến từ lan1/lan2/lan3.
 - **Driver "enhanced" luôn reset cứng switch** → bản vá `990` thêm tuỳ chọn DT `motorcomm,skip-hw-reset` (như bản vá 941 của `main`).
+- **Bỏ qua reset thì khối ACL dành cho QinQ có thể đã bị bật sẵn** (U-Boot hoặc kernel lần trước để lại) → driver trả `-EBUSY` (-16), switch không probe, mất lan1–3 (thấy trên máy thật với bản b1, 07/12/2026). Bản vá `992`: chỉ khi có `skip-hw-reset` thì xoá khối đó rồi chạy tiếp, và in rõ bước nào lỗi.
 - **qca-ssdk chế độ "no hardware" chỉ nhận `xiaomi,cr881x`** → `add-device-nss.py` sửa bản vá `0016` cho nhận cả `fpt,wf810df`, `fpt,ax3000cv2`. Thiếu bước này SSDK đụng phần cứng không còn thuộc nó.
 - WAN ra thẳng GMAC0 nên **không cần QinQ cho WAN** — đường WAN đơn giản hơn CR881x.
 
@@ -101,6 +102,7 @@ GitHub chỉ hiện nút *Run workflow* cho workflow có trên `main`, mà nhán
 
 | Triệu chứng | Nghi ngờ đầu tiên |
 |---|---|
+| `probe with driver yt921x-enhanced failed with error -16` | Khối ACL QinQ bị chiếm sẵn — cần bản có vá `992` (từ b2). Có dòng `QinQ ACL block … clearing` là vá đã chạy |
 | 3 LAN không lên, `eth1` không link | UNIPHY refclk 50 MHz (lấy theo CR881x, chưa kiểm chứng cho WF810DF) hoặc QinQ (lọc `qinq` trong `dmesg`) |
 | Kernel treo/khởi động lại khi nạp NSS | qca-ssdk chưa vào chế độ "no hardware" (lọc `SSDK` trong `dmesg`) |
 | WAN chỉ 100M | kiểm tra lại DTB không có `dac-preset-short-cable` |

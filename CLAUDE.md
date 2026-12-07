@@ -48,6 +48,7 @@
 - **Hồ sơ bộ nhớ theo RAM 512 MiB**: `NSS_MEM_PROFILE_MEDIUM`, `ATH11K_MEM_PROFILE_512M`, không `ATH11K_NSS_MEM_PROFILE_256M`/`SMALLBUFFERS`; vùng NSS 16 MiB @ 0x40000000; `coherent_pool=2M`. Bước 7 chặn nếu lỡ chọn hồ sơ 256 MiB của CR881x.
 - Driver switch là bản "enhanced" của zcop (`motorcomm,yt9215-enhanced`, `yt921x_driver.ko`), không phải backport 830 của `main`.
   - `990`: tuỳ chọn DT `motorcomm,skip-hw-reset` cho driver enhanced (giữ quy tắc không reset cứng).
+  - `992`: khi có `skip-hw-reset`, khối ACL QinQ có thể đã bật sẵn → xoá rồi chạy tiếp (b1 trên máy thật lỗi `-16`, mất lan1–3, 07/12/2026). Bước 10 kiểm tra 992.
   - `991`: mở QinQ (NSS cần để biết gói từ cổng LAN nào) cho sơ đồ 1 conduit WF810DF; bản gốc chỉ nhận 2 conduit CR881x. **Chưa kiểm chứng.**
   - `add-device-nss.py` mở menu `DSA_YT921X_EXPERIMENTAL_QINQ` cho `wf810df_nss` và sửa bản vá qca-ssdk `0016` để chế độ `qcom,ssdk-no-hardware` nhận `fpt,wf810df`/`fpt,ax3000cv2`.
 - `board-2.bin` **không có** bản ghi `qmi-board-id=255` (cây zcop có bản vá ath11k 210/211 đọc board_id từ DT); BDF zcop giữ nguyên. Quy tắc 255 ở trên chỉ áp dụng cho `main`.

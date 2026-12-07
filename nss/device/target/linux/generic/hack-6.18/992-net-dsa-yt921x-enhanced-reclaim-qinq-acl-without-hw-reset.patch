@@ -1,0 +1,59 @@
+From: WF810DF <noreply@github.com>
+Subject: [PATCH] net: dsa: yt921x enhanced: reclaim QinQ ACL block when the
+ hard reset is skipped
+
+With motorcomm,skip-hw-reset (WF810DF: a hard reset loses the U-Boot
+switch setup) the ACL block reserved for QinQ can already be enabled at
+probe time, left by the bootloader or a previous kernel. QinQ setup then
+returned -EBUSY and the whole switch probe failed (seen on WF810DF:
+"probe with driver yt921x-enhanced failed with error -16", no lan1..3).
+
+Only when skip-hw-reset is set: clear that block and continue. Also log
+which step failed so a probe failure names its cause.
+
+--- a/drivers/net/dsa/yt921x_enhanced.c
++++ b/drivers/net/dsa/yt921x_enhanced.c
+@@ -179,6 +179,7 @@
+ 			res = yt921x_qinq_setup(priv);
+ 			mutex_unlock(&priv->reg_lock);
+ 			if (res) {
++				dev_err(dev, "QinQ setup failed: %d\n", res);
+ 				yt921x_devlink_params_unregister(ds);
+ 				priv->devlink_params_registered = false;
+ 				return res;
+@@ -188,6 +189,7 @@
+ 		res = dsa_tag_8021q_register(ds, htons(ETH_P_8021Q));
+ 		rtnl_unlock();
+ 		if (res) {
++			dev_err(dev, "tag_8021q register failed: %d\n", res);
+ 			if (priv->qinq) {
+ 				int cleanup;
+ 
+--- a/drivers/net/dsa/yt921x_qinq_acl.c
++++ b/drivers/net/dsa/yt921x_qinq_acl.c
+@@ -201,8 +201,23 @@
+ 	res = yt921x_reg_read(priv, YT921X_ACLn_ENTRY(QINQ_ACL_BLK), &entry);
+ 	if (res)
+ 		return res;
+-	if (entry)
+-		return -EBUSY;
++	if (entry) {
++		struct device *dev = yt921x_dev(priv);
++
++		/* Without a hard reset the switch keeps whatever the bootloader
++		 * (or a previous kernel) left in this block. The block is
++		 * reserved for QinQ, so reclaim it instead of failing probe.
++		 */
++		if (!of_property_read_bool(dev->of_node,
++					   "motorcomm,skip-hw-reset"))
++			return -EBUSY;
++		dev_warn(dev,
++			 "QinQ ACL block %d already enabled (entry=0x%08x) without hard reset, clearing\n",
++			 QINQ_ACL_BLK, entry);
++		res = yt921x_qinq_block_commit(priv, 0, NULL);
++		if (res)
++			return res;
++	}
+ 
+ 	/* Fail closed on the CPU ports before any rule is enabled. */
+ 	res = yt921x_reg_clear_bits(priv, YT921X_ACL_PERMIT_UNMATCH,
