@@ -226,6 +226,16 @@ jobs:
             grep -qE "^kmod-qca-ssdk - .*-r101$" "$M" \
               && echo "OK  kmod-qca-ssdk ban va rieng (r101)" || { echo "LOI: kmod-qca-ssdk khong phai ban va rieng"; grep "^kmod-qca-ssdk" "$M"; exit 1; }
           fi
+          # PHY YT861x ben trong YT9215S: thieu driver motorcomm (ban va 831) + tat ngu
+          # thi lan1-3 NO-CARRIER, chi quang ba 10baseT (may that 07/12/2026).
+          grep -q "^kmod-phy-motorcomm " "$M" \
+            && echo "OK  kmod-phy-motorcomm" || { echo "LOI: thieu kmod-phy-motorcomm"; exit 1; }
+          grep -q "PHY_ID_INT861X" build_dir/target-*/linux-qualcommax_ipq50xx/linux-*/drivers/net/phy/motorcomm.c \
+            && echo "OK  ban va 831 (PHY YT861x)" || { echo "LOI: thieu ban va 831"; exit 1; }
+          [ "$(strings build_dir/target-*/linux-qualcommax_ipq50xx/image-ipq5018-wf810df.dtb | grep -c 'motorcomm,auto-sleep-disabled')" -ge 1 ] \
+            && echo "OK  DTB co motorcomm,auto-sleep-disabled" || { echo "LOI: DTB thieu motorcomm,auto-sleep-disabled"; exit 1; }
+          grep -q "Keep it armed across carrier loss" build_dir/target-*/linux-qualcommax_ipq50xx/linux-*/drivers/net/dsa/yt921x.c \
+            && echo "OK  ban va 944 (giu AN_LINK_EN)" || { echo "LOI: thieu ban va 944"; exit 1; }
           cd $OUT && sha256sum *wf810df* > sha256sums-wf810df.txt && cat sha256sums-wf810df.txt
           
       - name: 11. Dong goi kmod (de cai them bang apk)

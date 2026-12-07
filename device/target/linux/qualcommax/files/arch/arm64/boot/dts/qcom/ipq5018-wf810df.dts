@@ -87,20 +87,26 @@
 		yt,extif = <0x0a>;
 		motorcomm,skip-hw-reset;
 
+			/* PHY YT861x ben trong switch: driver motorcomm (ban va 831) chay
+			 * chuoi khoi tao cua hang va tat che do ngu tu dong.
+			 */
 			mdio {
 				#address-cells = <1>;
 				#size-cells = <0>;
 
 			sw_phy0: phy@0 {
 				reg = <0>;
+				motorcomm,auto-sleep-disabled;
 			};
 
 			sw_phy1: phy@1 {
 				reg = <1>;
+				motorcomm,auto-sleep-disabled;
 			};
 
 				sw_phy2: phy@2 {
 					reg = <2>;
+					motorcomm,auto-sleep-disabled;
 				};
 
 			};
