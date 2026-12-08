@@ -236,6 +236,8 @@ jobs:
             && echo "OK  DTB co motorcomm,auto-sleep-disabled" || { echo "LOI: DTB thieu motorcomm,auto-sleep-disabled"; exit 1; }
           grep -q "Keep it armed across carrier loss" build_dir/target-*/linux-qualcommax_ipq50xx/linux-*/drivers/net/dsa/yt921x.c \
             && echo "OK  ban va 944 (giu AN_LINK_EN)" || { echo "LOI: thieu ban va 944"; exit 1; }
+          grep -q "yt921x_chip_init_yt9215" build_dir/target-*/linux-qualcommax_ipq50xx/linux-*/drivers/net/dsa/yt921x.c \
+            && echo "OK  ban va 945 (hieu chuan YT9215 + danh thuc PHY)" || { echo "LOI: thieu ban va 945"; exit 1; }
           cd $OUT && sha256sum *wf810df* > sha256sums-wf810df.txt && cat sha256sums-wf810df.txt
           
       - name: 11. Dong goi kmod (de cai them bang apk)
