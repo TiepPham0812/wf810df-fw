@@ -1,12 +1,13 @@
 From: ppptran <ppptran86@gmail.com>
-Subject: [PATCH] net: phy: fixed_phy: accept 2500 fixed-link
+Subject: [PATCH] net: phy: fixed_phy: accept and preserve a 2500 fixed-link
 
 Allow a 2500 Mbit/s fixed-link (CPU lane IPQ5018 GMAC1 <-> YT9215S
 SERDES in 2500BASE-X). The Clause 22 software PHY has no 2.5G status
-bits, so swphy reports it with the 1000M encoding.
+bits, so swphy reports it with the 1000M encoding; restore the configured
+speed after generic status decoding, including after a stop/start cycle.
 
-From michioxd/openwrt-wf810df hack-6.12/756.
-
+From michioxd/openwrt-wf810df hack-6.12/756 (version of 29/10/2026).
+---
 --- a/drivers/net/phy/fixed_phy.c
 +++ b/drivers/net/phy/fixed_phy.c
 @@ -274,6 +274,12 @@
@@ -36,3 +37,15 @@ From michioxd/openwrt-wf810df hack-6.12/756.
  	case 1000:
  		return SWMII_SPEED_1000;
  	case 100:
+--- a/drivers/net/phy/phy_device.c
++++ b/drivers/net/phy/phy_device.c
+@@ -2757,3 +2757,9 @@ int genphy_read_status(struct phy_device *phydev)
++	/* Clause 22 emulation encodes a 2500M fixed link as 1000M. */
++	if (phydev->is_pseudo_fixed_link && phydev->speed == SPEED_1000 &&
++	    linkmode_test_bit(ETHTOOL_LINK_MODE_2500baseX_Full_BIT,
++			      phydev->supported))
++		phydev->speed = SPEED_2500;
++
+ 	return 0;
+ }
+ EXPORT_SYMBOL(genphy_read_status);
