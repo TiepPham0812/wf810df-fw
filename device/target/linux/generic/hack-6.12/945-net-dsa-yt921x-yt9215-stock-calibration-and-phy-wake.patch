@@ -1,0 +1,143 @@
+From: ppptran <ppptran86@gmail.com>
+Subject: [PATCH] net: dsa: yt921x: apply the YT9215 stock calibration and
+ wake the integral PHYs before the internal MDIO bus is registered
+
+The stock yt9215s driver programs a calibration set and enables the
+integral PHYs per port (0x8002c) in fal_tiger_port_enable_set(). Without
+it the PHYs answer on MDIO (correct ID, YT861x driver binds) but report
+only 10baseT abilities and never establish copper link: seen on WF810DF
+b11 (lan1..3 NO-CARRIER, "Advertised link modes: 10baseT/Half
+10baseT/Full", 08/12/2026).
+
+Run it right after chip reset (or the skipped reset) and before the
+internal MDIO bus registers, so phylib reads the PHY abilities from
+awake PHYs.
+
+Ported to the v6.19 single-file driver from michioxd/openwrt-wf810df
+backport-6.12/992-net-dsa-yt921x-apply-yt9215-calibration (ppptran,
+tested on WF810DF hardware), register writes unchanged.
+
+--- a/drivers/net/dsa/yt921x.c
++++ b/drivers/net/dsa/yt921x.c
+@@ -2731,6 +2731,112 @@
+ 	return 0;
+ }
+ 
++static int yt921x_chip_init_yt9215(struct yt921x_priv *priv)
++{
++	static const u32 phy_cfg[] = { 0x71, 0, 0, 0 };
++	u32 val;
++	int i, j, res;
++
++	if (priv->info->major != YT9215_MAJOR)
++		return 0;
++
++	/* Switch calibration copied from the stock yt9215s driver. */
++	for (i = 0; i < 11; i++) {
++		u32 reg = 0x281000 + i * 8;
++
++		res = yt921x_reg_write(priv, reg, 0x8040284b);
++		if (res)
++			return res;
++		res = yt921x_reg_write(priv, reg + 4, 0x00026f1b);
++		if (res)
++			return res;
++	}
++	for (i = 0; i < ARRAY_SIZE(phy_cfg); i++) {
++		res = yt921x_reg_write(priv, 0x2801d0 + i * 4, 0x14a);
++		if (res)
++			return res;
++		res = yt921x_reg_write(priv, 0x180904 + i * 4, phy_cfg[i]);
++		if (res)
++			return res;
++	}
++	res = yt921x_reg_update_bits(priv, 0x80400, BIT(11), BIT(11));
++	if (res)
++		return res;
++	res = yt921x_reg_update_bits(priv, 0x1803f8, BIT(17), BIT(17));
++	if (res)
++		return res;
++	res = yt921x_reg_read(priv, YT921X_CHIP_ID, &val);
++	if (res)
++		return res;
++	res = yt921x_reg_update_bits(priv, YT921X_FUNC, BIT(2), BIT(2));
++	if (res)
++		return res;
++	if ((val & 0xffff) == 1) {
++		res = yt921x_reg_update_bits(priv, YT921X_FUNC, BIT(3), BIT(3));
++		if (res)
++			return res;
++	}
++	res = yt921x_reg_update_bits(priv, YT921X_SERDES_CTRL, 0x43, 0);
++	if (res)
++		return res;
++	for (i = 0; i < 11; i++) {
++		for (j = 0; j < 8; j++) {
++			u32 reg = 0x301000 + i * 0x40 + j * 8;
++
++			res = yt921x_reg_write(priv, reg, 0x080c0620);
++			if (res)
++				return res;
++			res = yt921x_reg_write(priv, reg + 4, 0x09000000);
++			if (res)
++				return res;
++		}
++		for (j = 0; j < 4; j++) {
++			res = yt921x_reg_write(priv, 0x302000 + i * 0x10 + j * 4,
++					       0x1400060c);
++			if (res)
++				return res;
++		}
++	}
++	/* Enable MIB counters. */
++	res = yt921x_reg_update_bits(priv, YT921X_FUNC, BIT(1), BIT(1));
++	if (res)
++		return res;
++	/* Wake the integral PHYs before phylib probes them. The stock driver
++	 * sets this per internal port in fal_tiger_port_enable_set(); without
++	 * it the PHYs answer on MDIO but never establish copper link.
++	 */
++	res = yt921x_reg_update_bits(priv, 0x8002c, 0xff | GENMASK(12, 8),
++				     0xff | GENMASK(12, 8));
++	if (res)
++		return res;
++	/* Vendor command sequences, including the post-MDIO one. */
++	res = yt921x_reg_write(priv, YT921X_INT_MBUS_CTRL, 0x03de0904);
++	if (res)
++		return res;
++	res = yt921x_reg_write(priv, YT921X_INT_MBUS_DOUT, 0x56);
++	if (res)
++		return res;
++	res = yt921x_reg_write(priv, YT921X_INT_MBUS_OP, 1);
++	if (res)
++		return res;
++	res = yt921x_reg_write(priv, YT921X_INT_MBUS_CTRL, 0x03df0904);
++	if (res)
++		return res;
++	res = yt921x_reg_write(priv, YT921X_INT_MBUS_DOUT, 0xc000);
++	if (res)
++		return res;
++	res = yt921x_reg_write(priv, YT921X_INT_MBUS_OP, 1);
++	if (res)
++		return res;
++	res = yt921x_reg_write(priv, YT921X_INT_MBUS_CTRL, 0x03c00904);
++	if (res)
++		return res;
++	res = yt921x_reg_write(priv, YT921X_INT_MBUS_DOUT, 0x9140);
++	if (res)
++		return res;
++	return yt921x_reg_write(priv, YT921X_INT_MBUS_OP, 1);
++}
++
+ static int yt921x_dsa_setup(struct dsa_switch *ds)
+ {
+ 	struct yt921x_priv *priv = to_yt921x_priv(ds);
+@@ -2741,6 +2847,8 @@
+ 
+ 	mutex_lock(&priv->reg_lock);
+ 	res = yt921x_chip_reset(priv);
++	if (!res)
++		res = yt921x_chip_init_yt9215(priv);
+ 	mutex_unlock(&priv->reg_lock);
+ 
+ 	if (res)
